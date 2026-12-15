@@ -1,5 +1,6 @@
 import h3
 import numpy as np
+import pytest
 import torch
 
 from graph_weather import GraphWeatherAssimilator, GraphWeatherForecaster
@@ -231,6 +232,21 @@ def test_forecaster_and_loss_grad_checkpoint():
     assert not torch.isnan(out).any()
     assert not torch.isnan(out).any()
     loss.backward()
+
+
+@pytest.mark.parametrize("model_class", [GraphWeatherForecaster, GraphWeatherAssimilator])
+@pytest.mark.parametrize("use_checkpointing", [True, False])
+def test_use_checkpointing_reaches_the_processor(model_class, use_checkpointing):
+    """use_checkpointing reaches the encoder, the processor and the decoder."""
+    coords = [(0.0, 0.0), (10.0, 0.0), (0.0, 10.0), (10.0, 10.0)]
+    options = dict(resolution=0, num_blocks=1, use_checkpointing=use_checkpointing)
+    if model_class is GraphWeatherForecaster:
+        model = model_class(lat_lons=coords, **options)
+    else:
+        model = model_class(output_lat_lons=coords, **options)
+    assert model.encoder.use_checkpointing is use_checkpointing
+    assert model.processor.graph_processor.use_checkpointing is use_checkpointing
+    assert model.decoder.use_checkpointing is use_checkpointing
 
 
 def test_normalized_loss():
