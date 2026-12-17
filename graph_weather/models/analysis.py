@@ -116,6 +116,7 @@ class GraphWeatherAssimilator(torch.nn.Module, PyTorchModelHubMixin):
             hidden_dim_processor_node=hidden_dim_processor_node,
             hidden_layers_processor_edge=hidden_layers_processor_edge,
             mlp_norm_type=norm_type,
+            use_checkpointing=use_checkpointing,
         )
         self.decoder = AssimilatorDecoder(
             lat_lons=output_lat_lons,

@@ -433,6 +433,19 @@ def test_multiplicative_constrained_forecast():
     ), f"Conservation failed: {lr_input_avg} vs {lr_output_avg}"
 
 
+def test_checkpointing_reaches_the_processor():
+    coords = [(0.0, 0.0), (10.0, 0.0), (0.0, 10.0), (10.0, 10.0)]
+    options = dict(resolution=0, num_blocks=1, use_checkpointing=True)
+    models = (
+        GraphWeatherForecaster(lat_lons=coords, **options),
+        GraphWeatherAssimilator(output_lat_lons=coords, **options),
+    )
+    for model in models:
+        assert model.encoder.use_checkpointing
+        assert model.processor.graph_processor.use_checkpointing
+        assert model.decoder.use_checkpointing
+
+
 def test_softmax_constrained_forecast():
     grid_side = 2  # grid_size = n for n x n grid
     lats = np.linspace(-90, 90, grid_side)
