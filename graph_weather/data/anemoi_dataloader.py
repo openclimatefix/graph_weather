@@ -1,3 +1,5 @@
+"""PyTorch dataset wrapper around Anemoi datasets."""
+
 import logging
 
 import numpy as np
@@ -31,6 +33,7 @@ class AnemoiDataset(Dataset):
         max_samples: int = None,
         **kwargs,
     ):
+        """Open the Anemoi dataset and validate the features and grid coordinates."""
         super().__init__()
 
         self.features = features

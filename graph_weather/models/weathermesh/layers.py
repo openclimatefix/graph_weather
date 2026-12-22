@@ -10,6 +10,7 @@ import torch.nn.functional as F
 class ConvDownBlock(nn.Module):
     """
     Downsampling convolutional block with residual connection.
+
     Can handle both 2D and 3D inputs.
     """
 
@@ -24,6 +25,7 @@ class ConvDownBlock(nn.Module):
         groups: int = 1,
         activation: nn.Module = nn.GELU(),
     ):
+        """Build the two convolutions, their normalizations and the residual projection."""
         super().__init__()
 
         Conv = nn.Conv3d if is_3d else nn.Conv2d
@@ -58,6 +60,7 @@ class ConvDownBlock(nn.Module):
         self.bn_down = Norm(out_channels)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Downsample the input and add the projected residual."""
         identity = self.bn_down(self.downsample(x))
 
         out = self.conv1(x)
@@ -89,6 +92,7 @@ class ConvUpBlock(nn.Module):
         groups: int = 1,
         activation: nn.Module = nn.GELU(),
     ):
+        """Build the two convolutions, their normalizations and the residual projection."""
         super().__init__()
 
         Conv = nn.Conv3d if is_3d else nn.Conv2d
@@ -125,6 +129,7 @@ class ConvUpBlock(nn.Module):
         self.bn_up = Norm(out_channels)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Interpolate the input, run the convolutions and add the projected residual."""
         # Upsample input
         if self.is_3d:
             x = F.interpolate(

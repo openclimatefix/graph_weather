@@ -9,7 +9,10 @@ import torch.nn as nn
 
 
 class PointEncoder(nn.Module):
+    """Embed unstructured points and their features into a common latent space."""
+
     def __init__(self, input_features: int, embed_dim: int, max_seq_len: int = 1024):
+        """Construct the coordinate and feature embeddings."""
         super().__init__()
         self.input_dim = input_features + 2  # Account for lat/lon coordinates
         self.max_seq_len = max_seq_len
@@ -36,6 +39,7 @@ class PointEncoder(nn.Module):
         self.norm = nn.LayerNorm(embed_dim)
 
     def forward(self, points: torch.Tensor, features: torch.Tensor) -> torch.Tensor:
+        """Encode point coordinates and point features into a single embedding per point."""
         num_points = points.shape[1]
         if num_points > self.max_seq_len:
             points = points[:, : self.max_seq_len, :]
@@ -64,6 +68,7 @@ class PointDecoder(nn.Module):
     """Decodes latent representations back to point features."""
 
     def __init__(self, embed_dim: int, output_features: int):
+        """Build the projection from point embeddings to output features."""
         super().__init__()
         self.decoder = nn.Sequential(
             nn.Linear(embed_dim, embed_dim), nn.ReLU(), nn.Linear(embed_dim, output_features)
@@ -71,6 +76,8 @@ class PointDecoder(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
+        Decode latent point embeddings into output features.
+
         Args:
             x: (batch_size, num_points, embed_dim) tensor
         Returns:
@@ -83,11 +90,14 @@ class PointCloudProcessor(nn.Module):
     """Processes point cloud data using self-attention layers."""
 
     def __init__(self, embed_dim: int, num_layers: int = 4):
+        """Build the stack of point self-attention layers."""
         super().__init__()
         self.layers = nn.ModuleList([SelfAttentionLayer(embed_dim) for _ in range(num_layers)])
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
+        Apply the stack of self-attention layers to the point embeddings.
+
         Args:
             x: (batch_size, num_points, embed_dim) tensor
         Returns:
@@ -99,7 +109,10 @@ class PointCloudProcessor(nn.Module):
 
 
 class SelfAttentionLayer(nn.Module):
+    """Transformer block combining multi-head self-attention and a feed-forward network."""
+
     def __init__(self, embed_dim: int):
+        """Set up attention, feed-forward and normalization layers."""
         super().__init__()
         self.attention = nn.MultiheadAttention(embed_dim, num_heads=8)
         self.norm1 = nn.LayerNorm(embed_dim)
@@ -109,6 +122,7 @@ class SelfAttentionLayer(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Apply self-attention and the feed-forward network with residual connections."""
         # First attention block with residual
         x_t = x.transpose(0, 1)
         attended, _ = self.attention(x_t, x_t, x_t)
@@ -121,7 +135,10 @@ class SelfAttentionLayer(nn.Module):
 
 
 class EarthSystemLoss(nn.Module):
+    """Composite loss for point-wise Earth system predictions."""
+
     def __init__(self, alpha: float = 0.5, beta: float = 0.3, gamma: float = 0.2):
+        """Initialize the loss weights."""
         super().__init__()
         self.alpha = alpha
         self.beta = beta
@@ -130,6 +147,7 @@ class EarthSystemLoss(nn.Module):
     def spatial_correlation_loss(
         self, pred: torch.Tensor, target: torch.Tensor, points: torch.Tensor
     ) -> torch.Tensor:
+        """Penalize disagreement between predicted and target differences of nearby points."""
         batch_size, num_points, _ = points.shape
         points_flat = points.view(-1, 2)
 
@@ -169,6 +187,7 @@ class EarthSystemLoss(nn.Module):
         return physical_loss
 
     def forward(self, pred: torch.Tensor, target: torch.Tensor, points: torch.Tensor) -> dict:
+        """Compute the weighted total loss together with each of its terms."""
         mse_loss = torch.nn.functional.mse_loss(pred, target)
         spatial_loss = self.spatial_correlation_loss(pred, target, points)
         physical_loss = self.physical_loss(pred, points)
@@ -185,6 +204,8 @@ class EarthSystemLoss(nn.Module):
 
 
 class AuroraModel(nn.Module):
+    """Encoder-processor-decoder model for predicting features on unstructured points."""
+
     def __init__(
         self,
         input_features: int,
@@ -195,6 +216,7 @@ class AuroraModel(nn.Module):
         max_seq_len: int = 1024,
         use_checkpointing: bool = False,
     ):
+        """Initialize the model and its encoder, processor and decoder."""
         super().__init__()
 
         self.max_points = max_points
@@ -223,6 +245,7 @@ class AuroraModel(nn.Module):
     def forward(
         self, points: torch.Tensor, features: torch.Tensor, mask: Optional[torch.Tensor] = None
     ) -> torch.Tensor:
+        """Predict output features for a batch of points."""
         if points.shape[1] > self.max_points:
             raise ValueError(
                 f"Number of points ({points.shape[1]}) exceeds maximum ({self.max_points})"

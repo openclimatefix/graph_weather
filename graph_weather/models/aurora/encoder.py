@@ -1,5 +1,6 @@
 """
-Swin 3D Transformer Encoder:
+Swin 3D Transformer Encoder
+
 - Uses a 3D convolution for initial feature extraction.
 - Applies layer normalization and reshapes data.
 - Uses a transformer-based encoder to learn spatial-temporal features.
@@ -11,7 +12,10 @@ from einops.layers.torch import Rearrange
 
 
 class Swin3DEncoder(nn.Module):
+    """Encode 3D volumetric data into a sequence of per-voxel embeddings."""
+
     def __init__(self, in_channels=1, embed_dim=96):
+        """Configure the 3D projection, normalization and transformer layers."""
         super().__init__()
         self.conv1 = nn.Conv3d(in_channels, embed_dim, kernel_size=3, padding=1, stride=1)
         self.norm = nn.LayerNorm(embed_dim)
@@ -30,6 +34,7 @@ class Swin3DEncoder(nn.Module):
 
     # To use rearrange function directly instead of the Rearrange layer
     def forward(self, x):
+        """Encode an input volume into a sequence of embeddings."""
         # 3D convolution with einops rearrangement
         x = self.conv1(x)
 

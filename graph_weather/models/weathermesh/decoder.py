@@ -15,6 +15,8 @@ from graph_weather.models.weathermesh.layers import ConvUpBlock
 
 @dataclass
 class WeatherMeshDecoderConfig:
+    """Configuration for `WeatherMeshDecoder`."""
+
     latent_dim: int
     output_channels_2d: int
     output_channels_3d: int
@@ -26,13 +28,17 @@ class WeatherMeshDecoderConfig:
 
     @staticmethod
     def from_json(json: dict) -> "WeatherMeshDecoder":
+        """Build the decoder configuration from a plain dictionary."""
         return dacite.from_dict(data_class=WeatherMeshDecoderConfig, data=json)
 
     def to_json(self) -> dict:
+        """Serialize this config; current dacite lacks the required ``asdict`` helper."""
         return dacite.asdict(self)
 
 
 class WeatherMeshDecoder(nn.Module):
+    """Decoder that turns a latent volume back into surface and pressure level fields."""
+
     def __init__(
         self,
         latent_dim,
@@ -44,6 +50,7 @@ class WeatherMeshDecoder(nn.Module):
         num_heads: int = 8,
         num_transformer_layers: int = 3,
     ):
+        """Build the latent attention stack, the split projection and the two upsampling paths."""
         super().__init__()
 
         # Transformer layers for initial decoding
@@ -83,6 +90,7 @@ class WeatherMeshDecoder(nn.Module):
         )
 
     def forward(self, latent: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Decode a latent volume into a surface field and a pressure level field."""
         # Needs to be (B,D,H,W,C) with Batch, Depth (vertical levels), Height, Width, Channels
         # Apply transformer layers
         for transformer in self.transformer_layers:
