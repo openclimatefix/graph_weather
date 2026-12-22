@@ -3,7 +3,7 @@ name: Python package
 on:
   push:
   pull_request:
-    types: [opened, reopened]
+    types: [opened, reopened, synchronize]
 jobs:
   pytest:
     runs-on: ${{ matrix.os }}
@@ -13,11 +13,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         python-version: ["3.12"]
-        torch-version: [2.7.0]
+        torch-version: ["2.10.0"]
         environment: ["default"]
-        include:
-          - torch-version: 2.7.0
-            torchvision-version: 0.21.0
     steps:
       - uses: actions/checkout@v4
       - uses: prefix-dev/setup-pixi@v0.8.10
@@ -30,6 +27,29 @@ jobs:
           pixi run -e ${{ matrix.environment }} installnat
           pixi run -e ${{ matrix.environment }} installnnja
           pixi run -e ${{ matrix.environment }} install
+      - name: Verify installed PyTorch and PyG native operators
+        env:
+          EXPECTED_TORCH: ${{ matrix.torch-version }}
+        run: |
+          pixi run -e ${{ matrix.environment }} python - <<'PY'
+          import os
+
+          import torch
+
+          expected = os.environ["EXPECTED_TORCH"]
+          print(f"Installed PyTorch: {torch.__version__}", flush=True)
+          if torch.__version__.split("+", 1)[0] != expected:
+              raise RuntimeError(f"Expected PyTorch {expected}, found {torch.__version__}")
+
+          import torch_scatter
+          from torch_geometric.nn import knn
+
+          points = torch.tensor([[0.0, 0.0], [2.0, 0.0]])
+          edges = knn(points, points[1:], k=1).tolist()
+          if edges != [[0], [1]]:
+              raise RuntimeError(f"Unexpected PyG kNN edges: {edges}")
+          print(f"Verified torch_scatter {torch_scatter.__version__} and PyG kNN")
+          PY
       - name: Setup with pytest-cov
         run: |
           # make PYTESTCOV
