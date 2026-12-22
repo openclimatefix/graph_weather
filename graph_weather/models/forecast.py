@@ -149,6 +149,7 @@ class GraphWeatherForecaster(torch.nn.Module, PyTorchModelHubMixin):
             hidden_layers_processor_edge=hidden_layers_processor_edge,
             mlp_norm_type=norm_type,
             use_thermalizer=use_thermalizer,
+            use_checkpointing=use_checkpointing,
         )
         self.decoder = Decoder(
             lat_lons=lat_lons,
