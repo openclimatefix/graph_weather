@@ -1,6 +1,7 @@
 """
-Core components for the Factorized Attention mechanism,
-based on the principles of Axial Attention.
+Core components for the Factorized Attention mechanism.
+
+Based on the principles of Axial Attention.
 """
 
 from einops import rearrange
@@ -10,6 +11,7 @@ from torch import einsum, nn
 def FeedFoward(dim, multiply=4, dropout=0.0):
     """
     Standard feed-forward block used in transformer architecture.
+
     Consists of 2 linear layers with GELU activation and dropouts, in between.
     """
     inner_dim = int(dim * multiply)
@@ -25,10 +27,12 @@ def FeedFoward(dim, multiply=4, dropout=0.0):
 class AxialAttention(nn.Module):
     """
     Performs multi-head self-attention on a single axis of a 2D feature map.
+
     Core building block for Factorized Attention.
     """
 
     def __init__(self, dim, heads, dim_head=64, dropout=0.0):
+        """Build the projections for single-axis attention."""
         super().__init__()
         self.heads = heads
         self.scale = dim_head**-0.5
@@ -40,7 +44,8 @@ class AxialAttention(nn.Module):
 
     def forward(self, x, axis):
         """
-        Forward pass for axial attention
+        Forward pass for axial attention.
+
         Args:
             x: Input tensor of shape (batch, height, width, channels)
             axis: Axis to perform attention on (1 for height, 2 for width)
@@ -81,11 +86,13 @@ class AxialAttention(nn.Module):
 
 class FactorizedAttention(nn.Module):
     """
-    Combines 2 AxialAttention blocks to perform full factorized attention
-    over a 2D feature map, first along height then along width.
+    Combines 2 AxialAttention blocks to perform full factorized attention.
+
+    The blocks are applied over a 2D feature map, first along height then along width.
     """
 
     def __init__(self, dim, heads, dim_head=64, dropout=0.0):
+        """Build the height and width attention blocks."""
         super().__init__()
         self.attn_height = AxialAttention(dim, heads, dim_head, dropout)
         self.attn_width = AxialAttention(dim, heads, dim_head, dropout)
@@ -94,6 +101,8 @@ class FactorizedAttention(nn.Module):
 
     def forward(self, x):
         """
+        Attend along the height axis, then along the width axis.
+
         Args:
             x: Input tensor of shape (batch, height, width, channels)
         """
@@ -108,6 +117,7 @@ class FactorizedTransformerBlock(nn.Module):
     """
 
     def __init__(self, dim, heads, dim_head=64, feedforward_multiplier=4, dropout=0.0):
+        """Build a factorized attention block and its feed-forward network."""
         super().__init__()
         self.attn = FactorizedAttention(dim, heads, dim_head, dropout)
         self.ffn = FeedFoward(dim, feedforward_multiplier, dropout)
@@ -116,6 +126,8 @@ class FactorizedTransformerBlock(nn.Module):
 
     def forward(self, x):
         """
+        Apply factorized attention and the feed-forward block, both with residuals.
+
         Args:
             x: Input tensor of shape (batch, height, width, channels)
         """

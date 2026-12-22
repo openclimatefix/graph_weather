@@ -15,6 +15,8 @@ from graph_weather.models.weathermesh.layers import ConvDownBlock
 
 @dataclass
 class WeatherMeshEncoderConfig:
+    """Configuration for `WeatherMeshEncoder`."""
+
     input_channels_2d: int
     input_channels_3d: int
     latent_dim: int
@@ -27,13 +29,17 @@ class WeatherMeshEncoderConfig:
 
     @staticmethod
     def from_json(json: dict) -> "WeatherMeshEncoder":
+        """Build the encoder configuration from a plain dictionary."""
         return dacite.from_dict(data_class=WeatherMeshEncoderConfig, data=json)
 
     def to_json(self) -> dict:
+        """Serialize this config; current dacite lacks the required ``asdict`` helper."""
         return dacite.asdict(self)
 
 
 class WeatherMeshEncoder(nn.Module):
+    """Encoder that maps surface and pressure level fields into a single latent volume."""
+
     def __init__(
         self,
         input_channels_2d: int,
@@ -46,6 +52,7 @@ class WeatherMeshEncoder(nn.Module):
         num_heads: int = 8,
         num_transformer_layers: int = 3,
     ):
+        """Build the surface path, the pressure level path and the latent attention stack."""
         super().__init__()
 
         # Surface (2D) path
@@ -86,6 +93,7 @@ class WeatherMeshEncoder(nn.Module):
         self.to_latent = nn.Conv3d(hidden_dim * (2**num_conv_blocks), latent_dim, kernel_size=1)
 
     def forward(self, surface: torch.Tensor, pressure: torch.Tensor) -> torch.Tensor:
+        """Encode one surface field and one pressure level field into a latent volume."""
         # Process surface data
         for block in self.surface_path:
             surface = block(surface)

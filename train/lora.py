@@ -1,3 +1,5 @@
+"""Fine-tune a pretrained single-step forecaster into a multi-step one with LoRA."""
+
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +16,8 @@ from graph_weather.models.losses import NormalizedMSELoss
 
 
 class LitLoRAFengWuGHR(pl.LightningModule):
+    """LightningModule that rolls a single-step forecaster out over several lead times."""
+
     def __init__(
         self,
         lat_lons: list,
@@ -30,6 +34,7 @@ class LitLoRAFengWuGHR(pl.LightningModule):
         feature_dim: int = 605,  # TODO where does this come from?
         lr: float = 3e-4,
     ):
+        """Build the single-step backbone and the LoRA-adapted models stacked on top of it."""
         super().__init__()
         assert (
             time_step > 1
@@ -54,6 +59,7 @@ class LitLoRAFengWuGHR(pl.LightningModule):
         self.save_hyperparameters()
 
     def forward(self, x):
+        """Roll the chain of models out, feeding each step the previous step's prediction."""
         ys = []
         for t, model in enumerate(self.models):
             x = model(x)
@@ -61,6 +67,7 @@ class LitLoRAFengWuGHR(pl.LightningModule):
         return torch.stack(ys, dim=1)
 
     def training_step(self, batch, batch_idx):
+        """Run one training step over a window of consecutive frames."""
         if torch.isnan(batch).any():
             return None
         x, ys = batch[:, 0, ...], batch[:, 1:, ...]
@@ -71,11 +78,15 @@ class LitLoRAFengWuGHR(pl.LightningModule):
         return loss
 
     def configure_optimizers(self):
+        """Configure AdamW with the model parameters and learning rate."""
         return torch.optim.AdamW(self.parameters(), lr=self.lr)
 
 
 class Era5Dataset(Dataset):
+    """Era5 dataset yielding windows of consecutive time frames."""
+
     def __init__(self, xarr, time_step=1, transform=None):
+        """Initialize the dataset by eagerly loading and normalizing the whole slice."""
         assert time_step > 0, "Time step must be greater than 0."
         ds = np.asarray(xarr.to_array())
         ds = torch.from_numpy(ds)

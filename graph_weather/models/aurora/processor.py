@@ -1,5 +1,6 @@
 """
-Perceiver Transformer Processor:
+Perceiver Transformer Processor
+
 - Takes encoded features and processes them using latent space mapping.
 - Uses a latent-space bottleneck to compress input dimensions.
 - Provides an efficient way to extract long-range dependencies.
@@ -15,6 +16,8 @@ import torch.nn as nn
 
 @dataclass
 class ProcessorConfig:
+    """Architecture configuration for ``PerceiverProcessor``."""
+
     input_dim: int = 256  # Match Swin3D output
     latent_dim: int = 512
     d_model: int = 256  # Match input_dim for consistency
@@ -43,7 +46,10 @@ class ProcessorConfig:
 
 
 class PerceiverProcessor(nn.Module):
+    """Process encoded features and pool them into a single latent vector per sample."""
+
     def __init__(self, config: Optional[ProcessorConfig] = None):
+        """Build the transformer encoder and its input and output projections."""
         super().__init__()
         self.config = config or ProcessorConfig()
 
@@ -66,6 +72,7 @@ class PerceiverProcessor(nn.Module):
         self.output_projection = nn.Linear(self.config.d_model, self.config.latent_dim)
 
     def forward(self, x, attention_mask=None):
+        """Encode a batch of features and pool it into a latent representation."""
         # Handle 4D input using einops for clearer reshaping
         if len(x.shape) == 4:
             # Rearrange from (batch, seq, height, width) to (batch, seq*height*width, features)

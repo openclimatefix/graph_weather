@@ -19,11 +19,15 @@ from graph_weather.models.weathermesh.processor import (
 """
 Notes on implementation
 
-To make NATTEN work on a sphere, we implement our own circular padding. At the poles, we use the bump attention behavior from NATTEN. For position encoding of tokens, we use Rotary Embeddings.
+To make NATTEN work on a sphere, we implement our own circular padding. At the poles, we use the
+bump attention behavior from NATTEN. For position encoding of tokens, we use Rotary Embeddings.
 
-In the default configuration of WeatherMesh 2, the NATTEN window is 5,7,7 in depth, width, height, corresponding to a physical size of 14 degrees longitude and latitude. WeatherMesh 2 contains two processors: a 6hr and a 1hr processor. Each is 10 NATTEN layers deep.
+In the default configuration of WeatherMesh 2, the NATTEN window is 5,7,7 in depth, width, height,
+corresponding to a physical size of 14 degrees longitude and latitude. WeatherMesh 2 contains two
+processors: a 6hr and a 1hr processor. Each is 10 NATTEN layers deep.
 
-Training: distributed shampoo: https://github.com/facebookresearch/optimizers/blob/main/distributed_shampoo/README.md
+Training: distributed shampoo:
+https://github.com/facebookresearch/optimizers/blob/main/distributed_shampoo/README.md
 
 Fork version of pytorch checkpoint library called matepoint to implement offloading to RAM
 
@@ -34,6 +38,8 @@ TODO: Add bump attention and rotary embeddings for the circular padding and posi
 
 @dataclass
 class WeatherMeshConfig:
+    """Configuration for the full `WeatherMesh` model."""
+
     encoder: WeatherMeshEncoderConfig
     processors: List[WeatherMeshProcessorConfig]
     decoder: WeatherMeshDecoderConfig
@@ -54,19 +60,25 @@ class WeatherMeshConfig:
 
     @staticmethod
     def from_json(json: dict) -> "WeatherMesh":
+        """Build the model configuration from a plain dictionary."""
         return dacite.from_dict(data_class=WeatherMeshConfig, data=json)
 
     def to_json(self) -> dict:
+        """Serialize this config; current dacite lacks the required ``asdict`` helper."""
         return dacite.asdict(self)
 
 
 @dataclass
 class WeatherMeshOutput:
+    """Result of a `WeatherMesh` forward pass."""
+
     surface: torch.Tensor
     pressure: torch.Tensor
 
 
 class WeatherMesh(nn.Module):
+    """WeatherMesh forecasting model: encoder, one or more processors and a decoder."""
+
     def __init__(
         self,
         encoder: nn.Module | None,
@@ -87,6 +99,7 @@ class WeatherMesh(nn.Module):
         kernel: tuple | None,
         num_heads: int | None,
     ):
+        """Assemble the model, building any sub-module that was not supplied."""
         super().__init__()
         if encoder is not None:
             self.encoder = encoder
@@ -135,6 +148,7 @@ class WeatherMesh(nn.Module):
     def forward(
         self, surface: torch.Tensor, pressure: torch.Tensor, forecast_steps: int
     ) -> WeatherMeshOutput:
+        """Roll the forecast forward and decode the final latent state."""
         # Encode input
         latent = self.encoder(surface, pressure)
 

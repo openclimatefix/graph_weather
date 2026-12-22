@@ -1,3 +1,5 @@
+"""Building blocks for the FengWu-GHR model."""
+
 import torch
 from einops import rearrange
 from einops.layers.torch import Rearrange
@@ -7,12 +9,14 @@ from torch_geometric.utils import scatter
 
 
 def pair(t):
+    """Return `t` as a two-element tuple."""
     return t if isinstance(t, tuple) else (t, t)
 
 
 def knn_interpolate(
     x: torch.Tensor, pos_x: torch.Tensor, pos_y: torch.Tensor, k: int = 4, num_workers: int = 1
 ):
+    """Interpolate features from one set of positions onto another."""
     with torch.no_grad():
         assign_index = knn(pos_x, pos_y, k, num_workers=num_workers)
         y_idx, x_idx = assign_index[0], assign_index[1]
@@ -32,6 +36,7 @@ def knn_interpolate(
 
 
 def posemb_sincos_2d(h, w, dim, temperature: int = 10000, dtype=torch.float32):
+    """Build a fixed two-dimensional sine-cosine positional embedding."""
     y, x = torch.meshgrid(torch.arange(h), torch.arange(w), indexing="ij")
     assert (dim % 4) == 0, "feature dimension must be multiple of 4 for sincos emb"
     omega = torch.arange(dim // 4) / (dim // 4 - 1)
@@ -47,7 +52,10 @@ def posemb_sincos_2d(h, w, dim, temperature: int = 10000, dtype=torch.float32):
 
 
 class FeedForward(nn.Module):
+    """Pre-norm position-wise feed-forward block."""
+
     def __init__(self, dim, hidden_dim):
+        """Build the normalized feed-forward network."""
         super().__init__()
         self.net = nn.Sequential(
             nn.LayerNorm(dim),
@@ -57,11 +65,15 @@ class FeedForward(nn.Module):
         )
 
     def forward(self, x):
+        """Apply the feed-forward network."""
         return self.net(x)
 
 
 class Attention(nn.Module):
+    """Pre-norm multi-head self-attention block."""
+
     def __init__(self, dim, heads=8, dim_head=64):
+        """Configure attention heads and input and output projections."""
         super().__init__()
         inner_dim = dim_head * heads
         self.heads = heads
@@ -74,6 +86,7 @@ class Attention(nn.Module):
         self.to_out = nn.Linear(inner_dim, dim, bias=False)
 
     def forward(self, x):
+        """Apply multi-head self-attention along the sequence dimension."""
         x = self.norm(x)
 
         qkv = self.to_qkv(x).chunk(3, dim=-1)
@@ -89,9 +102,12 @@ class Attention(nn.Module):
 
 
 class Transformer(nn.Module):
+    """Stack of residual attention and feed-forward blocks, followed by a layer norm."""
+
     def __init__(
         self, dim, depth, heads, dim_head, mlp_dim, res=False, image_size=None, scale_factor=None
     ):
+        """Build the stack of attention and feed-forward layers."""
         super().__init__()
         self.depth = depth
         self.res = res
@@ -136,6 +152,7 @@ class Transformer(nn.Module):
                 )
 
     def forward(self, x):
+        """Run every block over the input sequence."""
         for i in range(self.depth):
             attn, ff = self.layers[i]
             x = attn(x) + x
@@ -149,6 +166,8 @@ class Transformer(nn.Module):
 
 
 class ImageMetaModel(nn.Module):
+    """Vision-transformer backbone mapping an image to an image of the same shape."""
+
     def __init__(
         self,
         *,
@@ -163,6 +182,7 @@ class ImageMetaModel(nn.Module):
         scale_factor=None,
         **kwargs,
     ):
+        """Construct the patch embeddings, transformer and output projection."""
         super().__init__()
         # TODO this can probably be done better
         self.image_size = image_size
@@ -229,6 +249,7 @@ class ImageMetaModel(nn.Module):
         )
 
     def forward(self, x):
+        """Embed the image into patches, run the transformer and rebuild the image."""
         assert x.shape[1] == self.channels, "Wrong number of channels"
         device = x.device
         dtype = x.dtype
@@ -243,7 +264,10 @@ class ImageMetaModel(nn.Module):
 
 
 class WrapperImageModel(nn.Module):
+    """Run an `ImageMetaModel` on an image `scale_factor` times larger than its own."""
+
     def __init__(self, image_meta_model: ImageMetaModel, scale_factor):
+        """Set the image model and the sub-image scale factor."""
         super().__init__()
         s_h, s_w = pair(scale_factor)
         self.batcher = Rearrange("b c (h s_h) (w s_w) -> (b s_h s_w) c h w", s_h=s_h, s_w=s_w)
@@ -256,6 +280,7 @@ class WrapperImageModel(nn.Module):
         self.debatcher = Rearrange("(b s_h s_w) c h w -> b c (h s_h) (w s_w)", s_h=s_h, s_w=s_w)
 
     def forward(self, x):
+        """Split the image into interleaved sub-images, run the wrapped model and reassemble."""
         x = self.batcher(x)
         x = self.image_meta_model(x)
         x = self.debatcher(x)
@@ -263,6 +288,8 @@ class WrapperImageModel(nn.Module):
 
 
 class MetaModel(nn.Module):
+    """Apply an `ImageMetaModel` to data defined on an irregular set of lat/lon points."""
+
     def __init__(
         self,
         lat_lons: list,
@@ -275,6 +302,7 @@ class MetaModel(nn.Module):
         channels,
         dim_head=64,
     ):
+        """Build the image backbone and the grid used for interpolation."""
         super().__init__()
         self.i_h, self.i_w = pair(image_size)
 
@@ -295,6 +323,7 @@ class MetaModel(nn.Module):
         )
 
     def forward(self, x):
+        """Interpolate onto the grid, run the image model and interpolate back to the points."""
         b, n, c = x.shape
 
         x = rearrange(x, "b n c -> n (b c)")
@@ -309,7 +338,10 @@ class MetaModel(nn.Module):
 
 
 class WrapperMetaModel(nn.Module):
+    """Run a `MetaModel` on a lat/lon grid `scale_factor` times finer than its own."""
+
     def __init__(self, lat_lons: list, meta_model: MetaModel, scale_factor):
+        """Set up the wrapped model and the finer interpolation grid."""
         super().__init__()
         s_h, s_w = pair(scale_factor)
         self.i_h, self.i_w = meta_model.i_h * s_h, meta_model.i_w * s_w
@@ -331,6 +363,7 @@ class WrapperMetaModel(nn.Module):
         self.debatcher = Rearrange("(b s_h s_w) c h w -> b c (h s_h) (w s_w)", s_h=s_h, s_w=s_w)
 
     def forward(self, x):
+        """Interpolate onto the finer grid, run the wrapped image model and interpolate back."""
         b, n, c = x.shape
 
         x = rearrange(x, "b n c -> n (b c)")
@@ -349,6 +382,8 @@ class WrapperMetaModel(nn.Module):
 
 
 class LoRALayer(nn.Module):
+    """Linear layer with an added low-rank term of rank `r`."""
+
     def __init__(self, linear_layer: nn.Module, r: int):
         """
         Initialize LoRALayer.
@@ -365,11 +400,14 @@ class LoRALayer(nn.Module):
         self.linear_layer = linear_layer
 
     def forward(self, x):
+        """Add the low-rank term to the output of the wrapped linear layer."""
         out = self.linear_layer(x) + self.B @ self.A @ x
         return out
 
 
 class LoRAModule(nn.Module):
+    """Set up low-rank adapters for linear layers in the wrapped model."""
+
     def __init__(self, model, r=4):
         """
         Initialize LoRAModule.
@@ -387,4 +425,5 @@ class LoRAModule(nn.Module):
         self.model = model
 
     def forward(self, x):
+        """Run the wrapped model."""
         return self.model(x)

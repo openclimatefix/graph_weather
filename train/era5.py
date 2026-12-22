@@ -1,3 +1,5 @@
+"""Train a MetaModel forecaster on ARCO-ERA5 reanalysis data."""
+
 from pathlib import Path
 
 import numpy as np
@@ -47,9 +49,12 @@ class LitFengWuGHR(pl.LightningModule):
         Args:
             lat_lons : List of latitude and longitude values.
             feature_dim : Dimensionality of the input features.
-            aux_dim : Dimensionality of auxiliary features.
-            hidden_dim : Dimensionality of hidden layers in the model.
-            num_blocks : Number of graph convolutional blocks in the model.
+            channels: Number of variables at each input point.
+            image_size: Size of the interpolation grid.
+            patch_size: Size of each image patch.
+            depth: Number of transformer layers.
+            heads: Number of attention heads per layer.
+            mlp_dim: Hidden width of the transformer feed-forward layers.
             lr (float): Learning rate for optimizer.
         """
         super().__init__()
@@ -114,8 +119,11 @@ class Era5Dataset(Dataset):
 
     def __init__(self, xarr, transform=None):
         """
-        Arguments:
-            #TODO
+        Load and normalize a slice of reanalysis data.
+
+        Args:
+            xarr: Reanalysis dataset to stack into time-indexed point clouds.
+            transform: Optional transform (currently unused).
         """
         ds = np.asarray(xarr.to_array())
         ds = torch.from_numpy(ds)
