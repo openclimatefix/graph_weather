@@ -135,6 +135,9 @@ You can easily test our models using the pretrained versions available on Huggin
 > - **128x64**: `openclimatefix/gencast-128x64` (early stage),
 > - **240x121**: `openclimatefix/gencast-240x121` (coming soon).
 
+> [!WARNING]
+> `gencast-128x64` was trained while the model matched the data to the wrong grid nodes: the data was flattened longitude first, but the graph numbers its nodes latitude first ([#263](https://github.com/openclimatefix/graph_weather/issues/263)). This is now fixed, so these weights will not work well until they are retrained. To use them the way they were trained, install `graph-weather==1.0.146` or older.
+
 ```python
 import matplotlib.pyplot as plt
 import numpy as np
