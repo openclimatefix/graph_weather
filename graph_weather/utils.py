@@ -1,6 +1,6 @@
 """Shared utility functions for graph weather models."""
 
-from typing import Optional, Sequence, Tuple, Union
+from typing import Callable, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import torch
@@ -14,6 +14,63 @@ def validate_lat_lons(lat_lons: Sequence[Tuple[float, float]]) -> None:
     for index, (lat, _lon) in enumerate(lat_lons):
         if not (-90.0 <= lat <= 90.0):
             raise ValueError(f"Coordinate {index}: latitude {lat} is outside [-90, 90].")
+
+
+@torch.no_grad()
+def rollout(
+    step_fn: Callable[[torch.Tensor], torch.Tensor],
+    initial_states: torch.Tensor,
+    num_steps: int,
+    aux: Optional[torch.Tensor] = None,
+) -> torch.Tensor:
+    """Run a model autoregressively from each initial state.
+
+    Args:
+        step_fn: Maps features with shape (1, node, channel + aux_channel) to the next state with
+            shape (1, node, channel). A model should be in eval mode.
+        initial_states: States to start from, with shape (init_time, node, channel).
+        num_steps: Number of model steps to run.
+        aux: Inputs the model does not predict, such as solar radiation, with shape
+            (init_time, step, node, aux_channel). Step 0 is valid at the init time.
+
+    Returns:
+        Predictions on the CPU with shape (init_time, lead_time, node, channel). The first lead
+        time is one model step, the initial states are not included.
+
+    Raises:
+        ValueError: If the shapes do not match or num_steps is less than 1.
+    """
+    if num_steps < 1:
+        raise ValueError(f"num_steps must be at least 1, got {num_steps}.")
+    if initial_states.ndim != 3:
+        raise ValueError(
+            f"initial_states must have shape (init_time, node, channel), "
+            f"got {tuple(initial_states.shape)}."
+        )
+    n_init, n_nodes, n_channels = initial_states.shape
+    if aux is not None and (aux.ndim != 4 or aux.shape[:3] != (n_init, num_steps, n_nodes)):
+        raise ValueError(
+            f"aux must have shape (init_time, step, node, aux_channel) starting with "
+            f"{(n_init, num_steps, n_nodes)}, got {tuple(aux.shape)}."
+        )
+
+    predictions = torch.empty((n_init, num_steps, n_nodes, n_channels), dtype=initial_states.dtype)
+    # One init time per forward pass, batching them can change the result (#253)
+    for init in range(n_init):
+        state = initial_states[init : init + 1]
+        for step in range(num_steps):
+            features = state
+            if aux is not None:
+                features = torch.cat([state, aux[init : init + 1, step].to(state.device)], dim=-1)
+            next_state = step_fn(features)
+            if next_state.shape != state.shape:
+                raise ValueError(
+                    f"step_fn returned shape {tuple(next_state.shape)}, "
+                    f"expected the state shape {tuple(state.shape)}."
+                )
+            state = next_state
+            predictions[init, step] = state[0]
+    return predictions
 
 
 def to_ewb_dataset(
