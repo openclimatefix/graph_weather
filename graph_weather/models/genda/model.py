@@ -372,19 +372,19 @@ class GenDA(torch.nn.Module, PyTorchModelHubMixin):
         if not (noise_levels > 0).any():
             raise ValueError("All the noise levels must be strictly positive.")
 
-        # flatten lon/lat dimensions.
-        prev_inputs = einops.rearrange(prev_inputs, "b lon lat f -> b (lon lat) f")
-        corrupted_targets = einops.rearrange(corrupted_targets, "b lon lat f -> b (lon lat) f")
+        # flatten lon/lat dimensions, latitude first like the grid nodes of the graph.
+        prev_inputs = einops.rearrange(prev_inputs, "b lon lat f -> b (lat lon) f")
+        corrupted_targets = einops.rearrange(corrupted_targets, "b lon lat f -> b (lat lon) f")
         if sensor_mask is not None:
             sensor_mask = einops.rearrange(
                 sensor_mask,
-                "b lon lat f -> b (lon lat) f",
+                "b lon lat f -> b (lat lon) f",
             )
 
         if sensor_values is not None:
             sensor_values = einops.rearrange(
                 sensor_values,
-                "b lon lat f -> b (lon lat) f",
+                "b lon lat f -> b (lat lon) f",
             )
 
         # apply preconditioning functions to target and noise.
@@ -431,7 +431,7 @@ class GenDA(torch.nn.Module, PyTorchModelHubMixin):
         )
 
         # restore lon/lat dimensions.
-        out = einops.rearrange(out, "b (lon lat) f -> b lon lat f", lon=self.num_lon)
+        out = einops.rearrange(out, "b (lat lon) f -> b lon lat f", lon=self.num_lon)
         return out
 
     def _register_graph(self):

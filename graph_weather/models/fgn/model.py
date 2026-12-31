@@ -330,8 +330,9 @@ class FunctionalGenerativeNetwork(torch.nn.Module, PyTorchModelHubMixin):
                 (batch_size, num_ensemble, num_channels, height, width).
         """
 
+        # flatten lon/lat dimensions, latitude first like the grid nodes of the graph.
         previous_weather_state = einops.rearrange(
-            previous_weather_state, "b lon lat f -> b (lon lat) f"
+            previous_weather_state, "b lon lat f -> b (lat lon) f"
         )
 
         predictions = []
@@ -344,7 +345,7 @@ class FunctionalGenerativeNetwork(torch.nn.Module, PyTorchModelHubMixin):
             latent_mesh_nodes = self._run_processor(latent_mesh_nodes, noise_vectors=noise_vector)
             out = self._run_decoder(latent_mesh_nodes, latent_grid_nodes)
             # restore lon/lat dimensions.
-            prediction = einops.rearrange(out, "b (lon lat) f -> b lon lat f", lon=self.num_lon)
+            prediction = einops.rearrange(out, "b (lat lon) f -> b lon lat f", lon=self.num_lon)
             predictions.append(prediction)
         return (
             torch.stack(predictions, dim=1) if len(prediction) > 1 else predictions[0].unsqueeze(1)
